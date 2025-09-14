@@ -1,0 +1,67 @@
+import requests
+from bs4 import BeautifulSoup
+from datetime import datetime
+
+# === CONFIG ===
+RSS_FILE_NAME = "adda247-current-affairs.xml"
+GIST_RAW_URL = "https://gist.githubusercontent.com/Arifsoheil/25347b30d2b299beb85aaf91a00d6d89/raw/618bac925a6c42e12f28214afa10f3898121582a/gistfile1.txt"
+
+ADDARTICLES_URL = "https://currentaffairs.adda247.com/"
+
+# Fetch the homepage
+response = requests.get(ADDARTICLES_URL)
+soup = BeautifulSoup(response.text, "html.parser")
+
+# Find latest posts
+posts = soup.find_all("h3", class_="entry-title")  # Adda247 uses h3.entry-title for titles
+items_xml = ""
+
+for post in posts[:5]:  # latest 5 posts
+    title = post.get_text(strip=True)
+    link = post.find("a")["href"]
+    pub_date = datetime.utcnow().strftime("%a, %d %b %Y %H:%M:%S +0000")
+    description = title
+
+    items_xml += f"""
+    <item>
+      <title>{title}</title>
+      <link>{link}</link>
+      <description>{description}</description>
+      <pubDate>{pub_date}</pubDate>
+      <guid isPermaLink="true">{link}</guid>
+    </item>
+    """
+
+# Prepare full RSS XML
+rss_xml = f"""<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Adda247 Current Affairs</title>
+    <link>{ADDARTICLES_URL}</link>
+    <description>Latest current affairs, daily news, and exam updates from Adda247 Current Affairs</description>
+    <language>en-us</language>
+    <lastBuildDate>{datetime.utcnow().strftime('%a, %d %b %Y %H:%M:%S +0000')}</lastBuildDate>
+    {items_xml}
+  </channel>
+</rss>
+"""
+
+# Update gist
+# You need a GitHub Personal Access Token with gist scope
+GITHUB_TOKEN = "YOUR_GITHUB_TOKEN"
+GIST_ID = "25347b30d2b299beb85aaf91a00d6d89"  # from your gist URL
+
+update_url = f"https://api.github.com/gists/{GIST_ID}"
+headers = {
+    "Authorization": f"token {GITHUB_TOKEN}"
+}
+data = {
+    "files": {
+        RSS_FILE_NAME: {
+            "content": rss_xml
+        }
+    }
+}
+
+response = requests.patch(update_url, json=data, headers=headers)
+print("RSS Updated!" if response.status_code == 200 else response.text)
